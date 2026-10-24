@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Sacn QR",
+  "version": "1.0.0",
+  "description": "Select a QR code area on the page and decode it.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "action": {
+    "default_title": "Sacn QR",
+    "default_icon": {
+      "16": "icons/16.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "sacn-qr@tkno",
+      "strict_min_version": "115.0"
+    }
+  }
+}
