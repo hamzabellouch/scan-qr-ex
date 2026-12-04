@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Sacn QR",
-  "version": "1.0.0",
+  "name": "Scan QR",
+  "version": "1.5.0",
   "description": "Select a QR code area on the page and decode it.",
   "permissions": [
     "activeTab",
@@ -12,7 +12,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Sacn QR",
+    "default_title": "Scan QR",
     "default_icon": {
       "16": "icons/16.png",
       "48": "icons/48.png",

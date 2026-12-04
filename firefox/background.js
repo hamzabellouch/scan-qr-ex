@@ -15,7 +15,12 @@ api.action.onClicked.addListener(async (tab) => {
 // Request a screenshot of the visible tab
 api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "capture") {
-    api.tabs.captureVisibleTab(sender.tab.windowId, { format: "png" })
+    const windowId = sender.tab?.windowId;
+    if (windowId === undefined) {
+      sendResponse({ error: "No tab context" });
+      return false;
+    }
+    api.tabs.captureVisibleTab(windowId, { format: "png" })
       .then((dataUrl) => sendResponse({ dataUrl }))
       .catch((err) => sendResponse({ error: String(err) }));
     return true; // async response

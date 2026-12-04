@@ -12,10 +12,25 @@
   box.style.cssText = `position:fixed;border:2px solid #3b82f6;background:rgba(59,130,246,.15);
     display:none;pointer-events:none;z-index:${Z};`;
   const hint = document.createElement("div");
-  hint.textContent = "Drag to select the QR code  •  Esc to cancel";
-  hint.style.cssText = `position:fixed;top:16px;left:50%;transform:translateX(-50%);
-    background:#111;color:#fff;font:14px system-ui,sans-serif;padding:8px 14px;
-    border-radius:8px;z-index:${Z};pointer-events:none;direction:ltr;`;
+  hint.style.cssText = `position:fixed;bottom:16px;left:50%;transform:translateX(-50%);
+    display:flex;align-items:center;gap:10px;background:#111;color:#fff;
+    font:14px system-ui,sans-serif;padding:8px 10px 8px 14px;
+    border-radius:8px;z-index:${Z};pointer-events:none;direction:ltr;white-space:nowrap;`;
+  const hintText = document.createElement("span");
+  hintText.textContent = "Drag to select the QR code";
+  const closeHint = document.createElement("button");
+  closeHint.type = "button";
+  closeHint.setAttribute("aria-label", "Cancel");
+  closeHint.title = "Cancel (Esc)";
+  closeHint.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
+  closeHint.style.cssText = `all:unset;box-sizing:border-box;pointer-events:auto;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;width:22px;height:22px;
+    border-radius:50%;color:#e5e7eb;background:rgba(255,255,255,.12);`;
+  closeHint.addEventListener("mouseenter", () => { closeHint.style.background = "rgba(255,255,255,.24)"; });
+  closeHint.addEventListener("mouseleave", () => { closeHint.style.background = "rgba(255,255,255,.12)"; });
+  closeHint.addEventListener("mousedown", (e) => { e.stopPropagation(); });
+  closeHint.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); cleanup(); });
+  hint.append(hintText, closeHint);
   document.documentElement.append(overlay, box, hint);
 
   let start = null;
@@ -23,23 +38,17 @@
   function cleanup() {
     overlay.remove(); box.remove(); hint.remove();
     window.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("mousemove", onMove, true);
+    window.removeEventListener("mouseup", onUp, true);
     window.__qrPickerActive = false;
   }
   function onKey(e) {
     if (e.key === "Escape") { e.preventDefault(); cleanup(); }
   }
-  window.addEventListener("keydown", onKey, true);
-
-  overlay.addEventListener("mousedown", (e) => {
-    e.preventDefault();
-    start = { x: e.clientX, y: e.clientY };
-    box.style.display = "block";
-    updateBox(e.clientX, e.clientY);
-  });
-  overlay.addEventListener("mousemove", (e) => {
+  function onMove(e) {
     if (start) updateBox(e.clientX, e.clientY);
-  });
-  overlay.addEventListener("mouseup", async (e) => {
+  }
+  async function onUp(e) {
     if (!start) return;
     const r = rectFrom(start, e.clientX, e.clientY);
     cleanup();
@@ -47,6 +56,17 @@
     // Wait a moment so the overlay disappears from the screenshot
     await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 60))));
     await scan(r);
+  }
+  window.addEventListener("keydown", onKey, true);
+  window.addEventListener("mousemove", onMove, true);
+  window.addEventListener("mouseup", onUp, true);
+
+  overlay.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    start = { x: e.clientX, y: e.clientY };
+    box.style.display = "block";
+    updateBox(e.clientX, e.clientY);
   });
 
   function rectFrom(a, bx, by) {
@@ -60,47 +80,53 @@
 
   // ---------- Capture and decode ----------
   async function scan(r) {
-    const resp = await chrome.runtime.sendMessage({ type: "capture" });
-    if (!resp || resp.error) return showResult(null, "Could not capture the page: " + (resp?.error || ""));
+    try {
+      const resp = await chrome.runtime.sendMessage({ type: "capture" });
+      if (!resp || resp.error) return showResult(null, "Could not capture the page: " + (resp?.error || ""));
 
-    const img = new Image();
-    img.src = resp.dataUrl;
-    await img.decode();
+      const img = new Image();
+      img.src = resp.dataUrl;
+      await img.decode();
 
-    // Scale between page coordinates and screenshot pixels (handles devicePixelRatio)
-    const sx = img.naturalWidth / window.innerWidth;
-    const sy = img.naturalHeight / window.innerHeight;
+      // Scale between page coordinates and screenshot pixels (handles devicePixelRatio)
+      const sx = img.naturalWidth / window.innerWidth;
+      const sy = img.naturalHeight / window.innerHeight;
 
-    // Small padding around the selected area to improve decoding
-    const pad = 8;
-    const cx = Math.max(0, Math.floor((r.x - pad) * sx));
-    const cy = Math.max(0, Math.floor((r.y - pad) * sy));
-    const cw = Math.min(img.naturalWidth - cx, Math.ceil((r.w + pad * 2) * sx));
-    const ch = Math.min(img.naturalHeight - cy, Math.ceil((r.h + pad * 2) * sy));
+      // Small padding around the selected area to improve decoding
+      const pad = 8;
+      const cx = Math.max(0, Math.floor((r.x - pad) * sx));
+      const cy = Math.max(0, Math.floor((r.y - pad) * sy));
+      const cw = Math.min(img.naturalWidth - cx, Math.ceil((r.w + pad * 2) * sx));
+      const ch = Math.min(img.naturalHeight - cy, Math.ceil((r.h + pad * 2) * sy));
+      if (cw <= 0 || ch <= 0) return showResult(null, "Selected area is outside the visible page.");
 
-    const canvas = document.createElement("canvas");
-    canvas.width = cw; canvas.height = ch;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(img, cx, cy, cw, ch, 0, 0, cw, ch);
+      const canvas = document.createElement("canvas");
+      canvas.width = cw; canvas.height = ch;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) throw new Error("Canvas 2D context unavailable.");
+      ctx.drawImage(img, cx, cy, cw, ch, 0, 0, cw, ch);
 
-    let text = null;
+      let text = null;
 
-    // 1) Built-in BarcodeDetector if available
-    if ("BarcodeDetector" in window) {
-      try {
-        const det = new BarcodeDetector({ formats: ["qr_code"] });
-        const found = await det.detect(canvas);
-        if (found.length) text = found[0].rawValue;
-      } catch (_) {}
+      // 1) Built-in BarcodeDetector if available
+      if ("BarcodeDetector" in window) {
+        try {
+          const det = new BarcodeDetector({ formats: ["qr_code"] });
+          const found = await det.detect(canvas);
+          if (found.length) text = found[0].rawValue;
+        } catch (_) {}
+      }
+      // 2) jsQR as a fallback
+      if (!text) {
+        const data = ctx.getImageData(0, 0, cw, ch);
+        const code = jsQR(data.data, cw, ch, { inversionAttempts: "attemptBoth" });
+        if (code) text = code.data;
+      }
+
+      showResult(text, text ? null : "No QR code was found in the selected area. Try a tighter selection.");
+    } catch (err) {
+      showResult(null, "Could not scan the selected area: " + (err?.message || String(err)));
     }
-    // 2) jsQR as a fallback
-    if (!text) {
-      const data = ctx.getImageData(0, 0, cw, ch);
-      const code = jsQR(data.data, cw, ch, { inversionAttempts: "attemptBoth" });
-      if (code) text = code.data;
-    }
-
-    showResult(text, text ? null : "No QR code was found in the selected area. Try a tighter selection.");
   }
 
   // Pure-JS SHA-256 (works on any page, including non-secure http:// pages)
@@ -230,20 +256,37 @@
       $("h4").textContent = "Scan successful";
       out.textContent = text;
       const copy = addBtn("Copy", async () => {
-        try { await navigator.clipboard.writeText(text); copy.textContent = "Copied"; }
-        catch { copy.textContent = "Copy failed"; }
+        try {
+          await navigator.clipboard.writeText(text);
+          copy.textContent = "Copied";
+        } catch {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.cssText = "position:fixed;opacity:0;pointer-events:none;";
+          (document.body || document.documentElement).append(ta);
+          ta.select();
+          const ok = document.execCommand("copy");
+          ta.remove();
+          copy.textContent = ok ? "Copied" : "Copy failed";
+        }
       });
-      if (/^https?:\/\//i.test(text)) {
+      const trimmed = text.trim();
+      if (/^https?:\/\//i.test(trimmed)) {
         warn.hidden = false;
         warn.textContent = "Check the link before opening it.";
-        addBtn("Open link", () => window.open(text, "_blank", "noopener,noreferrer"), "primary");
-        addBtn("Scan", () => window.open(virusTotalLink(text), "_blank", "noopener,noreferrer"));
+        addBtn("Open link", () => window.open(trimmed, "_blank", "noopener,noreferrer"), "primary");
+        addBtn("Scan", () => window.open(virusTotalLink(trimmed), "_blank", "noopener,noreferrer"));
       }
     } else {
       $("h4").textContent = "No result";
       out.textContent = errorMsg; out.classList.add("err");
     }
-    addBtn("Close", () => host.remove());
+    addBtn("Close", () => {
+      host.remove();
+      if (window.__qrResultHost === host) window.__qrResultHost = null;
+    });
+    window.__qrResultHost?.remove();
+    window.__qrResultHost = host;
     document.documentElement.append(host);
     // Capsule shape for the result box; multi-line text gets softer corners so nothing is clipped
     if (out.offsetHeight > 48) out.style.borderRadius = "22px";
