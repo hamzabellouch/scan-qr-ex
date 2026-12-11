@@ -2,7 +2,8 @@
 
 A modern, lightweight, and versatile browser extension that allows you to easily scan and decode any QR code directly on any webpage—featuring interactive area selection, dual decoding engines (native BarcodeDetector with jsQR fallback), dark and light theme support, and built-in security link verification via VirusTotal.
 
-<img width="2752" height="1536" alt="Scan QR" src="https://github.com/user-attachments/assets/f57e35c6-c485-4c11-8172-5b8b55ec1f4a" />
+<img width="6000" height="3375" alt="scan-qr" src="https://github.com/user-attachments/assets/27f3708b-630c-4516-8b04-9869e4d3e0b2" />
+
 
 Compatible with all major browsers: **Chrome, Brave, Edge, Opera, Vivaldi (Chromium-based)** and **Mozilla Firefox**.
 
